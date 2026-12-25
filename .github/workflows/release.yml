@@ -1,0 +1,16 @@
+# A tag like v1.2.3 builds the installer and publishes it. Nothing is published without a tag.
+name: Release
+on: { push: { tags: ['v*'] } }
+permissions: { contents: write }
+jobs:
+  app:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: dtolnay/rust-toolchain@stable
+      - run: bun install --frozen-lockfile
+      - run: bunx tauri build --bundles nsis
+      - run: gh release create "$GITHUB_REF_NAME" src-tauri/target/release/bundle/nsis/*setup.exe --generate-notes
+        shell: bash
+        env: { GH_TOKEN: '${{ github.token }}' }

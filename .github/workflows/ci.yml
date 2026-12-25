@@ -1,0 +1,37 @@
+name: Tests
+on: { push: { branches: [main], paths-ignore: ['**.md'] }, pull_request: {} }
+concurrency: { group: '${{ github.ref }}', cancel-in-progress: true } # a newer push makes the older run pointless
+permissions: { contents: read }
+jobs:
+  screens:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: bun install --frozen-lockfile
+      - run: bun run build
+      - run: bun run test
+      - run: bun run test:native
+      - run: bun run test:screens titlebar everyday rooms planning details phone pages homes routines settings visible auditLooks auditForms auditPlans auditOnce auditProblem # speed depends on the machine
+  app:
+    runs-on: windows-latest
+    env: { CARGO_PROFILE_DEV_DEBUG: '0' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2 # keeps what was built of other people's code
+        with: { workspaces: src-tauri }
+      - run: bun install --frozen-lockfile
+      # GitHub runs as administrator, where the web view ignores the port the test asks for: build it into this copy
+      - run: sed -i 's/--disable-renderer-backgrounding/& --remote-debugging-port=9333/' src-tauri/tauri.conf.json && grep -q 'port=9333' src-tauri/tauri.conf.json
+        shell: bash
+      # one quick build for both; the small, slow one is only for releases
+      - run: bunx tauri build --debug --no-bundle
+      - run: cargo test --manifest-path src-tauri/Cargo.toml --features tauri/custom-protocol
+      - run: bun run test:app
+        env: { APP: src-tauri/target/debug/bulbhouse.exe }

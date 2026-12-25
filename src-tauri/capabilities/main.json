@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "What the Bulbhouse window may do. Everything else is refused.",
+  "windows": ["main"],
+  "permissions": ["core:default", "core:window:allow-minimize", "core:window:allow-toggle-maximize", "core:window:allow-close", "core:window:allow-start-dragging", "dialog:allow-save", "fs:allow-write-text-file", { "identifier": "opener:allow-open-url", "allow": [{ "url": "https://iot.tuya.com/*" }, { "url": "https://iot.tuya.com" }] }]
+}

@@ -1,0 +1,109 @@
+@import 'tailwindcss';
+
+/* Latin letters and the weights 400 to 700 of Google's font. Its licence is next to it. */
+@font-face { font-family: 'Google Sans Flex'; src: url('./fonts/google-sans-flex.woff2') format('woff2'); font-weight: 400 700; font-display: swap; }
+
+@theme {
+  --font-sans: 'Google Sans Flex', system-ui, sans-serif;
+  --color-*: initial;
+  --color-dusk: #10231c;   /* the evening sky: the page */
+  --color-earth: #0b1813;  /* the ground under the house */
+  --color-track: #1e3c30;  /* things you can press or fill */
+  --color-raised: #2a5041; /* the same, under the pointer */
+  --color-panel: #18332a;
+  --color-ink: #eef3ea;
+  --color-muted: #a9c0b3;
+  --color-deep: #0d1d17;   /* text on something lit */
+  --color-lamp: #ffb874;   /* light: the only accent */
+  --color-danger: #ffb3a3;
+  --color-mark: #ffb874;   /* thin lines and small words in the accent */
+  --color-line: #35594a; --color-line2: #5b8573; --color-off: #3a6151;
+  --color-wall: #234539; --color-side: #1c3a2f; --color-roof: #3b6655; --color-roof2: #315848; --color-chimney: #1b3a2e; --color-door: #10231c;
+  --color-frame: #163026; --color-pane: #0c1a15; --color-stripe: #1b3428;
+  --breakpoint-*: initial;
+  --breakpoint-wide: 56.25rem;
+  --ease-settle: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@layer base {
+  /* By day, for those who want it. The ground stays dark (.night), so light on the timeline keeps looking like light. */
+  [data-theme='light'] {
+    --color-dusk: #f0f5ee; --color-earth: #cfdccf; --color-track: #d2ddd2; --color-raised: #bfcfc2; --color-panel: #e0e9df; --color-ink: #10231c; --color-muted: #465c50; --color-danger: #a32c17; --color-mark: #9a4d06;
+    --color-line: #a9bcae; --color-line2: #6d8577; --color-off: #93a89b;
+    --color-wall: #bdcfbf; --color-side: #abc0af; --color-roof: #5f8573; --color-roof2: #527665; --color-chimney: #93ab9b; --color-door: #3b5a4c; --color-frame: #8fa796; --color-pane: #4d6659; --color-stripe: #7d9486;
+    color-scheme: light;
+  }
+  [data-theme='light'] .night {
+    --color-dusk: #10231c; --color-earth: #1b362b; --color-track: #2a4a3c; --color-raised: #35594a; --color-ink: #eef3ea; --color-muted: #b4c9bd; --color-mark: #ffb874; --color-wall: #35594a; color: var(--color-ink); color-scheme: dark;
+  }
+  html { color-scheme: dark; background: var(--color-dusk); color: var(--color-ink); font-weight: 500; -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+  :root { --bar: 0px; } [data-app] { --bar: 32px; } /* the title bar's height; a browser has its own */
+  body { min-width: 320px; }
+  * { scrollbar-color: var(--color-line) transparent; }
+  button:not(:disabled), [role='switch'], [role='tab'] { cursor: pointer; }
+  ::selection { background: var(--color-lamp); color: var(--color-deep); }
+  :focus-visible { outline: 2px solid var(--color-ink); outline-offset: 3px; border-radius: 12px; }
+  @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; scroll-behavior: auto !important; } }
+}
+
+@layer components {
+
+  /* Every button answers the same way: light fills it from the left. */
+  .fill { position: relative; isolation: isolate; overflow: hidden; display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding-inline: 18px; border-radius: 12px; background: var(--color-track); white-space: nowrap; transition: color 0.25s var(--ease-settle); }
+  .fill::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--lamp, var(--color-lamp)); transform: scaleX(0); transform-origin: left; transition: transform 0.32s var(--ease-settle); }
+  .fill[aria-pressed='true'], .fill:active { color: var(--color-deep); } .fill[aria-pressed='true']::before, .fill:active::before { transform: none; }
+  @media (hover: hover) { .fill:hover { color: var(--color-deep); } .fill:hover::before { transform: none; } }
+  .fill:disabled { opacity: 0.6; pointer-events: none; }
+  .fill.solid { background: var(--color-ink); color: var(--color-dusk); }
+  .fill.solid:active { color: var(--color-deep); } @media (hover: hover) { .fill.solid:hover { color: var(--color-deep); } }
+  .fill.quiet { padding-inline: 12px; margin-right: -12px; background: none; color: var(--color-muted); }
+  .fill.quiet:active { color: var(--color-deep); } @media (hover: hover) { .fill.quiet:hover { color: var(--color-deep); } }
+
+  .underline-grow { position: relative; min-height: 44px; display: inline-flex; align-items: center; color: var(--color-muted); transition: color 0.2s; }
+  .underline-grow::after { content: ''; position: absolute; inset-inline: 0; bottom: 6px; height: 3px; border-radius: 2px; background: var(--lamp, var(--color-mark)); transform: scaleX(0); transform-origin: left; transition: transform 0.3s var(--ease-settle); }
+  .underline-grow:is(:hover, [aria-current='page'], [aria-selected='true']) { color: var(--color-ink); } .underline-grow:is(:hover, [aria-selected='true']):not([aria-current='page'])::after { transform: none; }
+
+  .field { display: block; width: 100%; height: 44px; padding-inline: 14px; border-radius: 12px; background: var(--color-track); color: var(--color-ink); font-size: 16px; } .field::placeholder { color: var(--color-muted); }
+  select.field { appearance: none; padding-right: 38px; background: var(--color-track) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23a9c0b3' stroke-width='2'%3E%3Cpath d='m1 1 5 5 5-5'/%3E%3C/svg%3E") no-repeat right 14px center; } select.field option { background: var(--color-panel); }
+  [data-theme='light'] select.field { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23465c50' stroke-width='2'%3E%3Cpath d='m1 1 5 5 5-5'/%3E%3C/svg%3E"); }
+  [data-theme='light'] .night select.field { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23b4c9bd' stroke-width='2'%3E%3Cpath d='m1 1 5 5 5-5'/%3E%3C/svg%3E"); }
+  .day { display: grid; place-items: center; height: 44px; flex: 1; min-width: 40px; border-radius: 12px; background: var(--color-track); color: var(--color-muted); transition: background-color 0.2s, color 0.2s; } .day[aria-pressed='true'] { background: var(--color-ink); color: var(--color-dusk); }
+
+  /* A range input that covers its picture: the picture shows the value, the input does the work. */
+  .cover { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; touch-action: pan-y; }
+  .covered:has(.cover:focus-visible) { outline: 2px solid var(--color-ink); outline-offset: 3px; }
+
+  /* One light: a strip filled to its brightness, in its colour. --v is 0 to 100, --lamp its colour. */
+  .strip { --v: 0; position: relative; isolation: isolate; flex: 1; min-width: 0; height: 58px; border-radius: 12px; overflow: hidden; background: var(--color-track); transition: background-color 0.2s; }
+  .strip .words { position: absolute; inset: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 22px 0 18px; font-size: 17px; font-variant-numeric: tabular-nums; }
+  .strip .cover { z-index: 4; }
+  .strip .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .strip .lit-fill { position: absolute; inset: 0; z-index: 0; pointer-events: none; background-color: var(--lamp); clip-path: inset(0 calc(100% - var(--v) * 1%) 0 0 round 12px); transition: background-color 0.3s; }
+  .strip .lit { z-index: 3; color: var(--color-deep); clip-path: inset(0 calc(100% - var(--v) * 1%) 0 0 round 12px); pointer-events: none; }
+  .strip .grip { position: absolute; inset: 0; z-index: 1; pointer-events: none; transform: translateX(calc(var(--v) * 1% - 100%)); }
+  .strip .grip::after { content: ''; position: absolute; right: 6px; top: 14px; bottom: 14px; width: 3.5px; border-radius: 2px; background: var(--color-deep); opacity: 0.45; transition: top 0.2s var(--ease-settle), bottom 0.2s var(--ease-settle), opacity 0.2s; }
+  .strip:not([data-moving]) :is(.lit-fill, .lit, .grip) { transition: clip-path 0.26s var(--ease-settle), transform 0.26s var(--ease-settle), background-color 0.3s; }
+  .strip[data-off] .words:not(.lit) { color: var(--color-muted); } .strip[data-off] :is(.lit-fill, .lit, .grip) { opacity: 0; }
+  .strip[data-high] .level { margin-right: calc((100 - var(--v)) * 1% - 2px); } /* keep the number clear of the handle */
+  @media (hover: hover) { .strip:hover { background: var(--color-raised); } .strip:hover .grip::after { top: 9px; bottom: 9px; opacity: 0.9; } }
+
+  .toggle { display: grid; align-items: center; width: 52px; height: 44px; flex: none; }
+  .toggle > span { display: block; width: 48px; height: 28px; padding: 3px; border-radius: 14px; background: var(--color-off); transition: background-color 0.2s; }
+  .toggle > span > span { display: block; width: 22px; height: 22px; border-radius: 50%; background: var(--color-dusk); transition: transform 0.26s var(--ease-settle), background-color 0.2s; }
+  .toggle[data-checked] > span { background: var(--color-ink); } .toggle[data-checked] > span > span { transform: translateX(20px); }
+  .toggle:hover > span { box-shadow: 0 0 0 3px var(--color-raised); }
+
+  /* Planning must never look like controlling: hollow outlines and stripes instead of solid light. */
+  .peek .strip { background: none; box-shadow: inset 0 0 0 2px var(--color-line); } .peek .strip:hover { box-shadow: inset 0 0 0 2px var(--color-line2); }
+  .peek .lit-fill { background-image: repeating-linear-gradient(135deg, transparent 0 7px, #0d1d1730 7px 14px); }
+  .peek .plans .toggle > span { background: none; box-shadow: inset 0 0 0 2px var(--color-line2); } .peek .plans .toggle > span > span { background: var(--color-line2); }
+  .peek .plans .toggle[data-checked] > span { box-shadow: inset 0 0 0 2px var(--color-ink); } .peek .plans .toggle[data-checked] > span > span { background: var(--color-ink); }
+
+  .window { position: absolute; display: flex; gap: 3px; padding: 5px; background: var(--color-frame); cursor: ns-resize; touch-action: none; transition: background-color 0.25s; outline-offset: 6px; }
+  .window::before { content: ''; position: absolute; inset: -8px; }
+  .window[data-hot], .window:focus-visible { background: var(--color-ink); }
+  @media (hover: hover) { .window:hover { background: var(--color-ink); } }
+  .window[data-gone] .pane { background: repeating-linear-gradient(135deg, var(--color-pane) 0 6px, var(--color-stripe) 6px 12px); }
+  .pane { position: relative; flex: 1; background: var(--color-pane); } .pane > i { position: absolute; inset: 0; } 
+  :is(.pane > i, .cast):not([data-moving]) { transition: opacity 0.35s var(--ease-settle), background-color 0.3s, fill 0.3s; }
+}
