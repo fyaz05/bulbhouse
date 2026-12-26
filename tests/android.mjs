@@ -1,6 +1,6 @@
 // The Android app itself, on a pretend phone (an emulator), with a pretend bulb on this computer, which the emulator
-// knows as 10.0.2.2. It starts with that bulb saved and never searches, so no real light is contacted. It refuses to
-// run on a real phone. Needs `adb` and a debug build: bunx tauri android build --debug --apk --target x86_64
+// knows as 10.0.2.2. The emulator has a network of its own (10.0.2.x), so a search there reaches no real light. It
+// refuses to run on a real phone. Needs `adb` and a debug build: bunx tauri android build --debug --apk --target x86_64
 // Run: bun run test:android
 import assert from 'node:assert';
 import { execFileSync } from 'node:child_process';
@@ -12,8 +12,8 @@ const APK = process.env.APK ?? 'src-tauri/gen/android/app/build/outputs/apk/univ
 const phone = execFileSync('adb', ['devices'], { encoding: 'utf8' }).split('\n').map((l) => l.split('\t')[0]).find((n) => n.startsWith('emulator-'));
 if (!phone) { console.error('Start an emulator first.'); process.exit(1); }
 const adb = (...args) => execFileSync('adb', ['-s', phone, ...args], { encoding: 'utf8', maxBuffer: 1 << 26 }).trim(), sh = (cmd) => adb('shell', cmd);
-let light = { state: true, dimming: 60, temp: 2700 }; const bulb = dgram.createSocket('udp4');
-bulb.on('message', (m, from) => { const q = JSON.parse(m); if (q.method === 'setPilot') light = { ...light, ...q.params }; bulb.send(JSON.stringify({ method: q.method, id: q.id, result: q.method === 'getPilot' ? { mac: MAC, ...light } : {} }), from.port, from.address); });
+let light = { state: true, dimming: 60, temp: 2700 }, deaf = 0; const bulb = dgram.createSocket('udp4');
+bulb.on('message', (m, from) => { if (deaf-- > 0) return; const q = JSON.parse(m); if (q.method === 'setPilot') light = { ...light, ...q.params }; bulb.send(JSON.stringify({ method: q.method, id: q.id, result: q.method === 'getPilot' ? { mac: MAC, ...light } : q.method === 'getSystemConfig' ? { mac: MAC, moduleName: 'ESP25_SHRGB_01', fwVersion: '1' } : {} }), from.port, from.address); });
 await new Promise((yes, no) => { bulb.once('error', no); bulb.bind(38899, '127.0.0.1', yes); });
 const ok = (what) => console.log(`ok   ${what}`), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (what, test, ms = 15_000) => { let saw; for (const end = Date.now() + ms; Date.now() < end;) { try { saw = await test(); if (saw) return ok(what); } catch (e) { saw = e.message; } await sleep(150); } throw new Error(`${what} (saw: ${saw}, bulb: ${JSON.stringify(light)})`); };
@@ -38,6 +38,8 @@ const link = (name) => `[...document.querySelectorAll('nav[aria-label="Main, bot
 try {
   adb('install', '-r', '-t', APK); sh(`pm clear ${ID}`); sh('settings put system accelerometer_rotation 0'); sh('settings put system user_rotation 0');
   open(); let see = await page(); await until('the first start shows the welcome, and contacts nobody', () => see('document.body.innerText.includes("Connect to my lights")')); await sleep(700); shot('welcome');
+  // most addresses belong to nobody, and Android holds what is sent there: a search must get through its list all the same
+  deaf = 2; await tap(see, `[...document.querySelectorAll('button')].find((b) => b.textContent === 'Connect to my lights')`); await until('the first search finds the bulb by itself, even if it misses the first questions', () => see('document.body.innerText.includes("Found one new light")'), 12_000);
   sh(`am force-stop ${ID}`); save(); open(); see = await page();
   await until('opens straight onto the lights, and knows what they are doing', async () => (await see('document.querySelector(".level")?.innerText')) === '60%'); await until('with the house on the screen', async () => (await see('getComputedStyle(document.querySelector("#main > div")).opacity')) === '1'); await sleep(1500); shot('lights');
   const at = JSON.parse(await see('JSON.stringify({ top: document.querySelector("#page").getBoundingClientRect().top, foot: parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--foot")), bars: document.querySelectorAll(".title-bar").length, wide: document.querySelector("#page").scrollWidth - innerWidth, tall: innerHeight })')); assert.ok(at.top >= 20 && at.foot > 0 && !at.bars && at.wide <= 0, JSON.stringify(at)); ok(`the page keeps clear of the clock and the Back bar (${at.top} above, ${at.foot} below)`);

@@ -56,6 +56,19 @@ test('finds bulbs, and one that is not a bulb is ignored', async () => {
   assert.deepEqual(await wiz.discover([IP], 150), [{ driver: 'wiz', id: MAC, ip: IP, moduleName: 'ESP01_SHTW_03', fwVersion: '1.2.3', kind: 'bulb' }]);
 });
 
+test('a bulb that misses the first questions is asked again', async () => {
+  let deaf = 1; const asked: string[] = [], b = await bulb((q) => { asked.push(q.method); return deaf-- > 0 ? undefined : { result: { mac: MAC, ...(q.method === 'getSystemConfig' ? { moduleName: 'ESP25_SHRGB_01' } : { state: true }) } }; }), wiz = createWiz({ system, port: b.port, known: () => false, heard: () => {} }); done.push(b.close, () => wiz.close());
+  assert.equal((await wiz.discover([IP], 3600))[0]?.moduleName, 'ESP25_SHRGB_01'); assert.deepEqual(asked, ['getSystemConfig', 'getPilot', 'getSystemConfig'], 'and no more once it has answered');
+});
+test('a search never holds up the lights', async () => {
+  // like Android: a socket that has asked 150 addresses nobody has sends nothing more for a while
+  const b = await bulb(() => ({ result: { mac: MAC, state: true } })), real = system.udp, held: number[] = [];
+  const phone = { ...system, udp: async (o: Parameters<typeof real>[0]) => { const s = await real(o), n = held.push(0) - 1; return { ...s, send: (data: string | Uint8Array, port: number, ip: string) => (ip === IP ? (held[n]! >= 150 ? new Promise<void>(() => {}) : s.send(data, port, ip)) : (held[n]!++, Promise.resolve())) }; } };
+  const wiz = createWiz({ system: { ...phone, networks: () => [{ ip: '10.9.8.7', netmask: '255.255.255.0' }] }, port: b.port, livePort: await freePort(), known: () => false, heard: () => {} }); done.push(b.close, () => wiz.close());
+  const d = { key: `wiz:${MAC}`, driver: 'wiz', id: MAC, name: 'x', room: '', kind: 'bulb', ip: IP } as Saved, search = wiz.discover([], 3600);
+  for (let i = 0; i < 6; i++) { await sleep(500); assert.equal((await wiz.read(d)).on, true); } await search; assert.ok(held.every((n) => n < 150), `${held}`);
+});
+
 test('says what the wall switch does', () => { assert.deepEqual(describeClick({ mode: [0, 0, 0, 0, 0, 0, 2700], opts: { dim: 60 } }), { brightness: 60, temp: 2700 }); assert.deepEqual(describeClick({ mode: [6, 0, 0, 0, 0, 0, 0] }), { scene: 'Cozy' }); assert.deepEqual(describeClick({ mode: [0, 255, 0, 0, 0, 0, 0] }), { colour: true }); assert.equal(describeClick(undefined), null); });
 test('reads what bulbs say, whatever they say', () => {
   assert.deepEqual(describe({ state: true, sceneId: 11, dimming: 50 }), { on: true, brightness: 50, mode: 'scene', sceneId: 11, scene: 'Warm White' });

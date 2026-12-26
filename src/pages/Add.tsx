@@ -43,6 +43,7 @@ function Checks({ hue = false }: { hue?: boolean }) {
     <div className="mt-5"><h2 className="mb-2">Things to check</h2><Points>{[
       hue ? 'The Hue Bridge has power, and its cable goes to your router.' : 'The light is switched on at the wall. It needs power to answer.',
       `${isPhone ? 'This phone' : 'This computer'} is on the same Wi-Fi as ${hue ? 'the Hue Bridge' : 'the light'}${info.wifi ? `. Now it is on ${info.wifi}` : ''}. Switch off a VPN if you use one.`,
+      ...(isPhone && !hue ? ['Is the light on a computer’s hotspot? Then that computer has to be on and sharing it, and this phone has to join the same hotspot.'] : []),
       ...(hue ? [] : ['The light joined the 2.4 GHz network. These bulbs can’t use 5 GHz.']),
       'It isn’t a guest network, and “client isolation” is off in the router. Both keep devices from seeing each other.', ...(isPhone ? [] : ['Windows may be blocking Bulbhouse. Search the Start menu for “Allow an app through Windows Firewall” and tick it for private networks.']),
     ]}</Points></div>

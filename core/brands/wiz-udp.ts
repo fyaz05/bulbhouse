@@ -22,7 +22,7 @@ export function sign(params: object, key: string, at = Math.floor(Date.now() / 1
 
 /** WiZ bulbs speak JSON over UDP. One socket talks to all of them; replies are matched by id. */
 export function createUdp({ system, port = 38899, key = () => undefined }: { system: System; port?: number; key?: () => string | undefined }) {
-  const waiting = new Map<number, Waiting>(), jobs = new Map<string, Job[]>(), wantsSigning = new Set<string>(), listeners = new Set<(r: Reply, ip: string) => void>();
+  const waiting = new Map<number, Waiting>(), jobs = new Map<string, Job[]>(), wantsSigning = new Set<string>();
   let socket: Promise<UdpSocket> | undefined, lastId = Math.floor(Math.random() * 1e6);
 
   const open = () => (socket ??= system.udp({ hear: receive, lost: () => { socket = undefined; } }).catch((e: unknown) => { socket = undefined; throw e; }));
@@ -30,7 +30,6 @@ export function createUdp({ system, port = 38899, key = () => undefined }: { sys
     let r: Reply; try { r = JSON.parse(new TextDecoder().decode(message)) as Reply; } catch { return; }
     if (!r || typeof r !== 'object') return;
     if (r.env === 'pro') wantsSigning.add(ip);
-    listeners.forEach((f) => f(r, ip));
     // older firmware may leave the id out: then the oldest question of that kind is the one answered
     const id = r.id ?? [...waiting].find(([, w]) => w.ip === ip && w.method === r.method)?.[0], w = id === undefined ? undefined : waiting.get(id);
     if (w && w.ip === ip) w.done(r);
@@ -82,18 +81,32 @@ export function createUdp({ system, port = 38899, key = () => undefined }: { sys
     jobs.delete(ip);
   }
 
-  /** Ask every address at once who is there. Broadcasts alone miss most bulbs on Wi-Fi. */
-  async function scan(ips: string[], ms = 3000) {
-    const found = new Map<string, { ip: string; config?: Record<string, unknown>; pilot?: Pilot }>();
-    const hear = (r: Reply, ip: string) => {
-      if (!r.result?.mac) return; const d = found.get(ip) ?? { ip }; found.set(ip, d);
-      if (r.method === 'getSystemConfig') d.config = r.result; if (r.method === 'getPilot') d.pilot = r.result as Pilot;
-    };
-    const s = await open().catch(() => undefined); if (!s) return [];
-    listeners.add(hear);
-    const questions = ['getSystemConfig', 'getPilot'].map((method) => JSON.stringify({ method, params: {} })), until = Date.now() + ms;
-    for (let i = 0; i < ips.length; i += 32) { for (const ip of ips.slice(i, i + 32)) for (const q of questions) void s.send(q, port, ip).catch(() => {}); await sleep(15); } // gently: this is someone's Wi-Fi
-    await sleep(until - Date.now()); listeners.delete(hear);
+  /**
+   * Ask every address at once who is there. Broadcasts alone miss most bulbs on Wi-Fi, and a bulb that dozes or a slow
+   * hotspot can miss the first question too: whoever hasn't answered is asked again every second.
+   *
+   * Never through the socket the lights are controlled with. Linux, and so Android, holds what is sent to an address
+   * nobody has for three seconds, and once a socket holds a few hundred messages it sends nothing more. So a socket
+   * asks only 128 addresses, one question each.
+   */
+  async function scan(ips: string[], ms = 4000) {
+    type Found = { ip: string; config?: Record<string, unknown>; pilot?: Pilot };
+    const found = new Map<string, Found>(), sockets: UdpSocket[] = [], until = Date.now() + ms, question = (method: string) => JSON.stringify({ method, params: {} });
+    for (let round = 0; round < 3; round++) {
+      const next = Date.now() + 1000, quiet = ips.filter((ip) => !found.get(ip)?.config), method = round === 1 ? 'getPilot' : 'getSystemConfig'; // some answer only one of them
+      for (let from = 0; from < quiet.length; from += 128) {
+        let s: UdpSocket | undefined;
+        const hear = (message: Uint8Array, ip: string) => {
+          let r: Reply; try { r = JSON.parse(new TextDecoder().decode(message)) as Reply; } catch { return; }
+          if (!r?.result?.mac) return; const d: Found = found.get(ip) ?? { ip }; found.set(ip, d);
+          if (r.method === 'getSystemConfig') d.config = r.result; if (r.method === 'getPilot') { d.pilot = r.result as Pilot; if (!d.config) void s?.send(question('getSystemConfig'), port, ip).catch(() => {}); }
+        };
+        s = await system.udp({ hear }).catch(() => undefined); if (!s) break; sockets.push(s);
+        for (let i = from; i < Math.min(from + 128, quiet.length); i += 32) { for (const ip of quiet.slice(i, Math.min(i + 32, from + 128))) void s.send(question(method), port, ip).catch(() => {}); await sleep(15); } // gently: this is someone's Wi-Fi
+      }
+      if (next + 500 > until) break; await sleep(next - Date.now()); // the last question needs time for an answer
+    }
+    await sleep(until - Date.now()); sockets.forEach((s) => s.close());
     return [...found.values()];
   }
   const close = () => { void socket?.then((s) => s.close()).catch(() => {}); socket = undefined; };
