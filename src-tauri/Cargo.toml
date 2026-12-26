@@ -1,6 +1,6 @@
 [package]
 name = "bulbhouse"
-version = "1.0.0"
+version = "1.0.1"
 description = "Every light at home, on one screen"
 license = "MIT"
 edition = "2024"

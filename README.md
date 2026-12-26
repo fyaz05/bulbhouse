@@ -56,7 +56,7 @@ No test contacts a real light.
 
 ## Releases
 
-A tag such as `v1.0.0` makes GitHub build the installer and publish it.
+A tag such as `v1.0.1`, the same as the version in `package.json` and `src-tauri/Cargo.toml`, makes GitHub build the Windows installer and the Android app and publish both. For Android it needs two secrets in the repository: `ANDROID_KEY`, the signing key file (alias `bulbhouse`) as base64, and `ANDROID_KEY_PASSWORD`. Keep a copy of both elsewhere: without them nobody can update the app they have. Started by hand under Actions, it builds without publishing.
 
 Tried with real WiZ bulbs. Hue and Tuya support follows their documented protocols and is tested against pretend devices, not yet against real ones.
 

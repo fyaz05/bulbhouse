@@ -14,9 +14,12 @@ val tauriProperties = Properties().apply {
     }
 }
 
-// Your own signing key, if there is one. Without it the app is signed with this computer's debug key.
+// Your own signing key, if there is one: described in keystore.properties, or in the environment, as on GitHub.
+// Without it the app is signed with this computer's debug key.
 val keystoreFile = rootProject.file("keystore.properties")
 val keystore = Properties().apply { if (keystoreFile.exists()) keystoreFile.inputStream().use { load(it) } }
+fun signing(name: String, env: String) = keystore.getProperty(name) ?: System.getenv(env)?.ifEmpty { null }
+val keyFile = signing("storeFile", "ANDROID_KEY_FILE")
 
 android {
     compileSdk = 36
@@ -31,11 +34,11 @@ android {
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
     }
     signingConfigs {
-        if (keystoreFile.exists()) create("own") {
-            storeFile = rootProject.file(keystore.getProperty("storeFile"))
-            storePassword = keystore.getProperty("storePassword")
-            keyAlias = keystore.getProperty("keyAlias")
-            keyPassword = keystore.getProperty("keyPassword")
+        if (keyFile != null) create("own") {
+            storeFile = rootProject.file(keyFile)
+            storePassword = signing("storePassword", "ANDROID_KEY_PASSWORD")
+            keyAlias = signing("keyAlias", "ANDROID_KEY_ALIAS") ?: "bulbhouse"
+            keyPassword = signing("keyPassword", "ANDROID_KEY_PASSWORD") ?: storePassword
         }
     }
     buildTypes {
