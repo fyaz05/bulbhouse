@@ -13,7 +13,7 @@ function show() {
   subs.forEach((f) => f());
 }
 export function setTheme(t: Theme) { theme = t; try { localStorage.setItem(KEY, t); } catch { /* private window */ } show(); }
-const follow = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
+export const follow = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
 export const useTheme = () => useSyncExternalStore(follow, () => theme);
 export const useIsLight = () => useSyncExternalStore(follow, isLight);
 system.addEventListener('change', show); show();

@@ -53,7 +53,7 @@ export function Shell() {
           <Message className="px-3 [&:not(:empty)]:pt-2" />
           {demo && isApp && <div className="flex items-center justify-between gap-3 px-5 pt-1 text-sm text-muted"><span>Demo home</span><button type="button" onClick={leaveDemo} className="underline-grow min-h-10 text-ink!">Leave the demo</button></div>}
           {peek && <div className="flex items-center justify-between gap-3 px-5 pt-2"><At before="Planning " /><button type="button" className="fill solid" onClick={() => glideTo(null)}>Back to now</button></div>}
-          <nav aria-label="Main, bottom" className="flex justify-around px-5 pb-[max(12px,env(safe-area-inset-bottom))] pt-1"><Pages line="bottom" /></nav>
+          <nav aria-label="Main, bottom" className="flex justify-around px-5 pb-[max(12px,var(--foot))] pt-1"><Pages line="bottom" /></nav>
         </footer>
       )}
       </div></div>

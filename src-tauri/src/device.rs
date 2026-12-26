@@ -1,4 +1,4 @@
-//! What the app knows about the computer it is on, and a clock that minimised windows don't slow down.
+//! What the app knows about the computer or phone it is on, and a clock that minimised windows don't slow down.
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
@@ -17,6 +17,7 @@ async fn wifi() -> Option<String> {
     let out = tauri::async_runtime::spawn_blocking(|| std::process::Command::new("netsh").args(["wlan", "show", "interfaces"]).creation_flags(NO_WINDOW).output()).await.ok()?.ok()?;
     ssid(&String::from_utf8_lossy(&out.stdout))
 }
+/// Android tells only apps that may know where you are, which is too much to ask for a name.
 #[cfg(not(windows))]
 async fn wifi() -> Option<String> { None }
 

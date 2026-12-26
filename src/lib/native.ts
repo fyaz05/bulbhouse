@@ -4,6 +4,7 @@ import type { Files, Subnet, System } from '@core/system';
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import pkg from '../../package.json';
+import { isPhone } from './connection';
 import { complain, say } from './toast';
 
 /* The engine runs right here, and Rust carries its messages to the lights. */
@@ -15,12 +16,14 @@ const channel = (hear: (h: Heard) => void) => { const c = new Channel<Heard>(); 
 /** Messages of one socket leave one after another: each is handed to Rust separately, and nothing else keeps them in order. */
 const inOrder = () => { let last: Promise<unknown> = Promise.resolve(); return <T,>(send: () => Promise<T>) => { const p = last.then(send, send); last = p.catch(() => {}); return p; }; };
 let networks: Subnet[] = [];
+const losing = new Set<() => void>(); // how to give up each open UDP socket
 const clocks = new Set<{ every: number; run: () => void; at: number }>();
 
 const system: System = {
   async udp({ port = 0, shared = false, hear, lost }) {
-    let open = true; const id = await invoke<number>('udp_open', { port, shared, heard: channel((h) => { if (!open) return; if (h.kind === 'data') hear(new Uint8Array(h.data), h.ip); else { open = false; lost?.(); } }) });
-    return { send: (data, to, ip) => invoke('udp_send', { id, data: bytes(data), port: to, ip }), close: () => { open = false; void invoke('udp_close', { id }); } };
+    let open = true; const over = () => { open = false; losing.delete(lose); }, id = await invoke<number>('udp_open', { port, shared, heard: channel((h) => { if (!open) return; if (h.kind === 'data') hear(new Uint8Array(h.data), h.ip); else { over(); lost?.(); } }) });
+    const close = () => { over(); void invoke('udp_close', { id }); }, lose = () => { close(); lost?.(); }; losing.add(lose);
+    return { send: (data, to, ip) => invoke('udp_send', { id, data: bytes(data), port: to, ip }), close };
   },
   async tcp(ip, port, { hear, closed }) {
     let open = true; const id = await invoke<number>('tcp_open', { ip, port, heard: channel((h) => { if (h.kind === 'data') { if (open) hear(new Uint8Array(h.data)); } else { open = false; closed(); } }) });
@@ -39,6 +42,12 @@ async function startClock(known: { wifi: string }) {
     const now = performance.now(); for (const c of clocks) if (now >= c.at - 50) { c.at = now + c.every; c.run(); }
   };
   await invoke('clock', { tick });
+}
+
+/** Android may end an app that is out of sight without a word, and a socket stays with the Wi-Fi it was opened on. */
+function phoneLife(engine: Engine) {
+  document.addEventListener('visibilitychange', () => { if (document.hidden) void engine.store.flush(); });
+  addEventListener('bulbhouse:network', () => { [...losing].forEach((lose) => lose()); void invoke<Subnet[]>('networks').then((list) => { networks = list; }); });
 }
 
 export async function startNative(): Promise<Engine> {
@@ -63,6 +72,7 @@ export async function startNative(): Promise<Engine> {
     catch { complain('Could not read your earlier WiZ Control file; started fresh.'); }
   }
   await startClock(known); engine.start();
-  await listen('leave', async () => { await engine.close(); await invoke('quit'); });
+  if (isPhone) phoneLife(engine);
+  await listen('leave', async () => { void invoke('leaving').catch(() => {}); await engine.close(); await invoke('quit'); }); // what couldn't be saved, Rust has noted
   return engine;
 }

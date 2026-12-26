@@ -52,7 +52,30 @@ pub fn data_good<R: Runtime>(app: AppHandle<R>) -> Result<(), String> { let file
 
 /// Replaces the file in one step, so it is never half-written.
 #[tauri::command]
-pub async fn data_write<R: Runtime>(app: AppHandle<R>, text: String) -> Result<(), String> { replace(&data_file(&app)?, &text).await }
+pub async fn data_write<R: Runtime>(app: AppHandle<R>, text: String) -> Result<(), String> {
+    let done = replace(&data_file(&app)?, &text).await;
+    if let Err(e) = &done { note(&app, &format!("Could not save: {e}")) }
+    done
+}
+
+const NOTES: u64 = 64 * 1024;
+/// Writes down, beside the data file, that saving went wrong and when, to find out why later. Never what was being saved.
+pub fn note<R: Runtime>(app: &AppHandle<R>, what: &str) { if let Ok(file) = data_file(app) { let _ = note_in(&file.with_extension("problems.log"), what); } }
+fn note_in(log: &Path, what: &str) -> std::io::Result<()> {
+    if fs::metadata(log).is_ok_and(|m| m.len() > NOTES) { fs::remove_file(log)? }
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |t| t.as_secs());
+    writeln!(fs::OpenOptions::new().create(true).append(true).open(log)?, "{} {what}", moment(now))
+}
+/// Seconds since 1970 as "2026-12-26 09:30:00 UTC" (the days by Howard Hinnant's civil_from_days).
+fn moment(seconds: u64) -> String {
+    let (days, s) = (seconds / 86_400 + 719_468, seconds % 86_400);
+    let (era, doe) = (days / 146_097, days % 146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let (day, month) = (doy - (153 * mp + 2) / 5 + 1, if mp < 10 { mp + 3 } else { mp - 9 });
+    format!("{}-{month:02}-{day:02} {:02}:{:02}:{:02} UTC", yoe + era * 400 + u64::from(month <= 2), s / 3600, s / 60 % 60, s % 60)
+}
 
 /// Access denied, sharing violation and lock violation: all of them mean "in a moment".
 fn busy(e: &std::io::Error) -> bool { e.kind() == std::io::ErrorKind::PermissionDenied || (cfg!(windows) && matches!(e.raw_os_error(), Some(5 | 32 | 33))) }
@@ -89,12 +112,14 @@ pub fn data_path<R: Runtime>(app: AppHandle<R>) -> Result<String, String> {
     Ok(data_file(&app)?.display().to_string())
 }
 
+#[cfg(desktop)]
 fn folder_of(file: &Path) -> Result<&Path, String> {
     let raw = file.parent().ok_or_else(|| "No data folder".to_string())?;
     Ok(if raw.as_os_str().is_empty() { Path::new(".") } else { raw })
 }
 
-/// Opens the folder containing Bulbhouse's data file in the system file manager.
+/// Opens the folder containing Bulbhouse's data file in the system file manager. On a phone nobody else can see it.
+#[cfg(desktop)]
 #[tauri::command]
 pub fn open_data_folder<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
     let file = data_file(&app)?;
@@ -124,6 +149,17 @@ mod tests {
         assert!(tauri::async_runtime::block_on(read(&file)).unwrap().unwrap().starts_with("{\"name\""), "damaged text still comes through");
         assert!(tauri::async_runtime::block_on(read(&folder.join("none"))).unwrap().is_none());
         fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn notes_what_went_wrong() {
+        for (s, text) in [(0, "1970-01-01 00:00:00 UTC"), (951_782_400, "2000-02-29 00:00:00 UTC"), (1_798_277_399, "2026-12-26 09:29:59 UTC")] { assert_eq!(moment(s), text) }
+        let log = std::env::temp_dir().join(format!("bulbhouse-{}.problems.log", std::process::id()));
+        note_in(&log, "one").unwrap(); note_in(&log, "two").unwrap();
+        assert_eq!(fs::read_to_string(&log).unwrap().lines().count(), 2);
+        fs::write(&log, vec![b'x'; NOTES as usize + 1]).unwrap(); note_in(&log, "three").unwrap();
+        assert!(fs::read_to_string(&log).unwrap().ends_with("three\n") && fs::metadata(&log).unwrap().len() < 100, "it never grows large");
+        fs::remove_file(log).unwrap();
     }
 
     #[test]

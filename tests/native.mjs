@@ -21,7 +21,7 @@ async function open(file) {
   const commands = {
     begin: () => {}, data_good: () => {}, http: () => { throw new Error('nobody there'); },
     data_read: () => ({ name: 'C:/pretend/bulbs.json', text: file.text ?? null, previous: file.previous ?? null, earlier: file.earlier ?? null }), data_write: ({ text }) => { file.text = text; }, data_set_aside: () => 'aside',
-    wifi_name: () => 'Hill Cottage', networks: () => [{ ip: '127.0.0.1', netmask: '255.255.255.255' }], autostart: ({ on }) => (autostart = on ?? autostart), quit: () => { quit = true; },
+    wifi_name: () => 'Hill Cottage', networks: () => [{ ip: '127.0.0.1', netmask: '255.255.255.255' }], autostart: ({ on }) => (autostart = on ?? autostart), leaving: () => {}, quit: () => { quit = true; },
     clock: ({ tick }) => { let i = 0; clock = setInterval(() => tell(tick, i++, null), 1000); },
     udp_open: ({ heard }) => new Promise((r) => { const s = dgram.createSocket('udp4'), id = next++; let i = 0; s.on('message', (d, f) => tell(heard, i++, { kind: 'data', data: [...d], ip: f.address })); sockets.set(id, s); s.bind(0, () => r(id)); }),
     udp_send: ({ id, data, port, ip }) => { if (ip === '127.0.0.1') sockets.get(id)?.send(Buffer.from(data), port === 38899 ? bulbPort : port, ip); }, udp_close: ({ id }) => { sockets.get(id)?.close(); sockets.delete(id); },

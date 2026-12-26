@@ -20,6 +20,9 @@ export const useConnection = () => useSyncExternalStore((f) => { subs.add(f); re
 type Handler = (method: string, path: string, body?: unknown) => Promise<unknown>;
 let demo: Handler | null = null, engine: Engine | null = null;
 export const isApp = '__TAURI_INTERNALS__' in window;
+/** The same app on an Android phone. */
+export const isPhone = isApp && /Android/.test(navigator.userAgent);
+export const thisDevice = isPhone ? 'this phone' : 'this computer';
 export const localEngine = () => engine;
 
 /** Ask for something, or for something to be done. A copy comes back, so that no screen can change the engine's own data. */

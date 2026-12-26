@@ -1,12 +1,14 @@
 {
   "name": "bulbhouse",
   "version": "1.0.0",
-  "description": "A Windows app for your WiZ, Philips Hue and Wipro/Tuya bulbs, on your own Wi-Fi. No account, no cloud.",
+  "description": "An app for Windows and Android for your WiZ, Philips Hue and Wipro/Tuya bulbs, on your own Wi-Fi. No account, no cloud.",
   "license": "MIT",
   "type": "module",
   "scripts": {
     "app": "tauri dev",
     "app:build": "tauri build",
+    "android": "tauri android dev",
+    "android:build": "tauri android build --apk --target aarch64",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "check": "tsc --noEmit",
@@ -14,6 +16,7 @@
     "test:screens": "node tests/screens.mjs",
     "test:native": "node tests/native.mjs",
     "test:app": "node tests/app.mjs",
+    "test:android": "node tests/android.mjs",
     "icons": "node scripts/icons.mjs",
     "installer": "node scripts/installer.mjs"
   },

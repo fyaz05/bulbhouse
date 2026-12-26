@@ -59,10 +59,14 @@ export function createStore(file: Files, trouble: (text: string) => void = conso
     if (++fails === 3) trouble(`Your changes can’t be saved to ${file.name} right now: ${messageOf(e)}`);
     timer ??= setTimeout(flush, Math.min(30_000, 250 * 2 ** fails)); // the disk may be busy or full: keep trying
   })); }
+  /** Before quitting: keep trying until everything is in the file, or give up after a while. Says whether it is. */
+  async function settle(ms: number) {
+    for (const end = Date.now() + ms; ;) { await flush(); if (JSON.stringify(data) === written) return true; if (Date.now() >= end) return false; await new Promise((r) => setTimeout(r, 200)); }
+  }
   const save = () => { timer ??= setTimeout(flush, 100); };
 
   return {
-    file: file.name, flush, save,
+    file: file.name, flush, settle, save,
     get data(): Readonly<Data> { return data; },
     put(patch: Partial<Data>) { Object.assign(data, patch); save(); },
     /** A copy to go back to if a bigger change fails halfway. */

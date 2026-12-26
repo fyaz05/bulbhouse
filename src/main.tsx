@@ -3,9 +3,11 @@ import { createRootRoute, createRoute, createRouter, lazyRouteComponent, RouterP
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { domMax, LazyMotion, MotionConfig } from 'motion/react';
-import { isApp, start } from '~/lib/connection';
+import { isApp, isPhone, start } from '~/lib/connection';
 import { queries } from '~/lib/home';
 import { SETTLE } from '~/lib/motion';
+import { startPhone } from '~/lib/phone';
+import { follow } from '~/lib/theme';
 import { Lights } from '~/pages/Lights';
 import { Soon } from '~/pages/Soon';
 import { Shell } from '~/ui/Shell';
@@ -22,11 +24,12 @@ const routes = [
 const router = createRouter({ routeTree: root.addChildren(routes), defaultPreload: 'intent', scrollRestoration: true, scrollToTopSelectors: ['#page'] });
 declare module '@tanstack/react-router' { interface Register { router: typeof router } }
 
-if (isApp) document.documentElement.dataset.app = ''; // makes room for the title bar
+if (isApp && !isPhone) document.documentElement.dataset.app = ''; // makes room for the title bar
+startPhone(follow);
 start().catch(() => {}); // what went wrong is on the screen
 // the window shows only Bulbhouse: links to elsewhere open in the browser
 document.addEventListener('contextmenu', (e) => { if (!(e.target as Element).closest('input, textarea')) e.preventDefault(); });
 document.addEventListener('click', (e) => { const a = (e.target as Element).closest<HTMLAnchorElement>('a[target=_blank]'); if (!a) return; e.preventDefault(); void import('@tauri-apps/plugin-opener').then((o) => o.openUrl(a.href)); });
 createRoot(document.getElementById('root')!).render(
-  <StrictMode><QueryClientProvider client={queries}><LazyMotion features={domMax} strict><MotionConfig reducedMotion="user" transition={SETTLE}>{isApp && <TitleBar />}<RouterProvider router={router} /></MotionConfig></LazyMotion></QueryClientProvider></StrictMode>,
+  <StrictMode><QueryClientProvider client={queries}><LazyMotion features={domMax} strict><MotionConfig reducedMotion="user" transition={SETTLE}>{isApp && !isPhone && <TitleBar />}<RouterProvider router={router} /></MotionConfig></LazyMotion></QueryClientProvider></StrictMode>,
 );

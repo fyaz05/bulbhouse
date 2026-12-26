@@ -44,3 +44,8 @@ test('a failed save is tried again, and people hear about it', async () => {
   let left = 3, text = ''; const said: string[] = [], s = createStore({ name: 'x', read: () => undefined, write: async (t) => { if (left-- > 0) throw new Error('disk full'); text = t; }, setAside: () => '' }, (t) => said.push(t));
   s.add([{ driver: 'wiz', id: 'a' }]); for (let i = 0; i < 60 && !text; i++) await new Promise((r) => setTimeout(r, 100)); assert.match(text, /wiz:a/); assert.equal(said.length, 1); assert.match(said[0]!, /disk full/);
 });
+test('quitting waits until a save has really worked', async () => {
+  let left = 2, text = ''; const make = (write: (t: string) => Promise<void>) => { const s = createStore({ name: 'x', read: () => undefined, write, setAside: () => '' }, () => {}); s.add([{ driver: 'wiz', id: 'a' }]); return s; };
+  assert.equal(await make(async (t) => { if (left-- > 0) throw new Error('busy'); text = t; }).settle(5000), true); assert.match(text, /wiz:a/);
+  let open = false; const stuck = make(async () => { if (!open) throw new Error('disk full'); }), t0 = Date.now(); assert.equal(await stuck.settle(500), false, 'but not for ever'); assert.ok(Date.now() - t0 < 2000); open = true; assert.equal(await stuck.settle(500), true);
+});

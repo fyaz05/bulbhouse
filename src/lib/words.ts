@@ -1,6 +1,7 @@
 import { HOUR, MIN } from '@core/time';
 import { timeOfDay, timeText } from './times';
 import type { Automation, Device, Place, Timer } from '@core/types';
+import { isPhone } from './connection';
 import { stepOf } from './schedule';
 
 /* How routines read on screen. */
@@ -42,5 +43,6 @@ export const whereabouts = (d: Device) => [d.ip, strength(d.signal)].filter(Bool
 /** What has to be awake for things to happen by themselves, and so why something was missed. */
 export function awakeWords(demo: boolean): { need: string; missed: string } {
   if (demo) return { need: 'In this demo, routines run only while it is open.', missed: 'the demo was asleep' };
+  if (isPhone) return { need: 'Routines, plans, vacation mode and your own scenes run only while Bulbhouse is open on the screen. Android pauses them when you leave it or the phone locks.', missed: 'Bulbhouse wasn’t open on the screen' };
   return { need: 'Routines, vacation mode and your own scenes need this computer awake and Bulbhouse open. You can minimise it.', missed: 'Bulbhouse was closed, or the computer was asleep' };
 }

@@ -45,6 +45,7 @@ export function createEngine({ system, files, wizPorts, about, extra = {}, troub
     /** Hear about every light that changes, whoever changed it. */
     onLight(f: (d: Device) => void) { listeners.add(f); return () => { listeners.delete(f); }; },
     start: () => auto.start(system.every),
-    async close() { wiz.close(); await store.flush(); },
+    /** Says whether everything was saved. */
+    async close(patience = 8000) { wiz.close(); return store.settle(patience); },
   };
 }

@@ -129,12 +129,20 @@ pub fn tcp_close(sockets: State<'_, Sockets>, id: u32) {
     sockets.tcp.lock().unwrap().remove(&id);
 }
 
+#[cfg(not(target_os = "android"))]
+fn client() -> reqwest::ClientBuilder { reqwest::Client::builder() }
+/// Asking Android whom to trust takes a Java library of its own; the usual list is enough for one address.
+#[cfg(target_os = "android")]
+fn client() -> reqwest::ClientBuilder {
+    reqwest::Client::builder().tls_certs_only(webpki_root_certs::TLS_SERVER_ROOT_CERTS.iter().filter_map(|c| reqwest::Certificate::from_der(c).ok()))
+}
+
 /// For the Hue Bridge, which speaks plain web requests, and for Philips' own lookup of it.
 #[tauri::command]
 pub async fn http(url: String, method: String, body: Option<String>, timeout: u64) -> Result<String, String> {
     let to = reqwest::Url::parse(&url).map_err(plain)?;
     if url != HUE_LOOKUP && !(to.scheme() == "http" && to.host_str().is_some_and(|h| home_address(h).is_ok())) { return Err("That address is not in your home".into()) }
-    let client = reqwest::Client::builder().timeout(Duration::from_millis(timeout.min(15_000))).redirect(reqwest::redirect::Policy::none()).no_proxy().build().map_err(plain)?;
+    let client = client().timeout(Duration::from_millis(timeout.min(15_000))).redirect(reqwest::redirect::Policy::none()).no_proxy().build().map_err(plain)?;
     let mut request = client.request(method.parse().map_err(plain)?, to);
     if let Some(body) = body { request = request.header("Content-Type", "application/json").body(body) }
     let mut answer = request.send().await.map_err(plain)?;
@@ -155,9 +163,14 @@ fn is_virtual(name: &str) -> bool {
     ["utun", "tun", "tap", "ppp", "wg", "ipsec", "zt", "tailscale", "docker", "br-", "veth", "vethernet", "vmnet", "vboxnet", "rmnet", "ccmni"].iter().any(|start| name.starts_with(start))
 }
 
+/// A phone's Wi-Fi, its own hotspot, or a cable. Mobile data has private addresses too, under a name each maker chooses.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn is_phone_wifi(name: &str) -> bool { ["wlan", "swlan", "ap", "softap", "wifi", "eth", "usb", "rndis"].iter().any(|start| name.strip_prefix(start).is_some_and(|rest| rest.chars().next().is_none_or(|c| c.is_ascii_digit() || c == '_'))) }
+fn is_home(name: &str) -> bool { if cfg!(target_os = "android") { is_phone_wifi(name) } else { !is_virtual(name) } }
+
 #[tauri::command]
 pub fn networks() -> Vec<Subnet> {
-    if_addrs::get_if_addrs().unwrap_or_default().into_iter().filter(|i| !is_virtual(&i.name)).filter_map(|i| match i.addr {
+    if_addrs::get_if_addrs().unwrap_or_default().into_iter().filter(|i| is_home(&i.name)).filter_map(|i| match i.addr {
         if_addrs::IfAddr::V4(a) if a.ip.is_private() => Some(Subnet { ip: a.ip.to_string(), netmask: a.netmask.to_string() }),
         _ => None,
     }).collect()
@@ -171,6 +184,12 @@ mod tests {
     fn only_home_addresses() {
         for ip in ["192.168.1.20", "10.0.0.3", "172.16.4.4", "127.0.0.1", "169.254.1.1", "255.255.255.255", "239.255.255.250"] { assert!(home_address(ip).is_ok(), "{ip}") }
         for ip in ["8.8.8.8", "172.32.0.1", "224.0.0.1", "example.com", "", "192.168.1"] { assert!(home_address(ip).is_err(), "{ip}") }
+    }
+
+    #[test]
+    fn a_phone_looks_only_on_wifi() {
+        for name in ["wlan0", "wlan1", "swlan0", "ap0", "ap_br_wlan2", "softap0", "eth0"] { assert!(is_phone_wifi(name), "{name}") }
+        for name in ["rmnet_data0", "ccmni1", "tun0", "pdp_ip0", "apcli", "dummy0", "v4-rmnet_data0"] { assert!(!is_phone_wifi(name), "{name}") }
     }
 
     #[test]

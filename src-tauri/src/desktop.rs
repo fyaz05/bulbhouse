@@ -1,5 +1,8 @@
 //! The window: starting with the computer, closing properly, and one window at a time.
-use tauri::{App, AppHandle, Builder, Emitter, Manager, Runtime, WindowEvent, Wry};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+use tauri::{App, AppHandle, Builder, Emitter, Manager, Runtime, State, WindowEvent, Wry};
 use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_window_state::StateFlags;
 
@@ -10,17 +13,32 @@ pub fn show<R: Runtime>(app: &AppHandle<R>) {
     if let Some(window) = app.get_webview_window("main") { let _ = window.unminimize(); let _ = window.show(); let _ = window.set_focus(); }
 }
 
-/// The page saves what is still on its way and then quits by itself. If it can't, quit anyway.
+/// The page has heard that it should finish, and is saving.
+#[derive(Default)]
+pub struct Leaving(AtomicBool);
+
+#[tauri::command]
+pub fn leaving(state: State<'_, Leaving>) { state.0.store(true, Ordering::Relaxed) }
+
+/// The page saves what is still on its way and then quits by itself. One that doesn't answer gets 3 seconds; one that is
+/// saving gets 12, more than the page itself allows, because another program may be holding the file.
 fn leave(app: &AppHandle) {
     let _ = app.emit("leave", ());
     let app = app.clone();
-    tauri::async_runtime::spawn(async move { tokio::time::sleep(std::time::Duration::from_secs(3)).await; app.exit(0) });
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        let saving = app.state::<Leaving>().0.load(Ordering::Relaxed);
+        if saving { tokio::time::sleep(Duration::from_secs(9)).await }
+        crate::files::note(&app, if saving { "Closed before saving was finished" } else { "Closed without an answer from the page; the last change may be missing" });
+        app.exit(0)
+    });
 }
 
 pub fn plugins(builder: Builder<Wry>) -> Builder<Wry> {
     // not the frame: a window remembered from before the app had its own title bar would get the old one back
     let remembered = StateFlags::all() & !StateFlags::VISIBLE & !StateFlags::DECORATIONS;
     builder
+        .manage(Leaving::default())
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
         .plugin(tauri_plugin_autostart::Builder::new().app_name("Bulbhouse app").args([QUIET]).build())
         .plugin(tauri_plugin_window_state::Builder::new().with_state_flags(remembered).build())

@@ -37,7 +37,10 @@
     --color-dusk: #10231c; --color-earth: #1b362b; --color-track: #2a4a3c; --color-raised: #35594a; --color-ink: #eef3ea; --color-muted: #b4c9bd; --color-mark: #ffb874; --color-wall: #35594a; color: var(--color-ink); color-scheme: dark;
   }
   html { color-scheme: dark; background: var(--color-dusk); color: var(--color-ink); font-weight: 500; -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
-  :root { --bar: 0px; } [data-app] { --bar: 32px; } /* the title bar's height; a browser has its own */
+  :root { --bar: 0px; --right: 0px; --foot: 0px; --left: 0px; } [data-app] { --bar: 32px; } /* the title bar's height; a browser has its own. A phone says how much of each edge it needs (phone.ts) */
+  [data-typing] footer { display: none; } /* the little room above the keyboard is for what you type into */
+  [data-phone] #root { padding-inline: var(--left) var(--right); }
+  [data-phone] :not(input, textarea) { -webkit-user-select: none; user-select: none; }
   body { min-width: 320px; }
   * { scrollbar-color: var(--color-line) transparent; }
   button:not(:disabled), [role='switch'], [role='tab'] { cursor: pointer; }

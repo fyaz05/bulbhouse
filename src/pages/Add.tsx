@@ -4,7 +4,7 @@ import { Link, useSearch } from '@tanstack/react-router';
 import * as m from 'motion/react-m';
 import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from 'react';
 import { edit } from '~/lib/actions';
-import { useConnection } from '~/lib/connection';
+import { isPhone, thisDevice, useConnection } from '~/lib/connection';
 import { live } from '~/lib/live';
 import { useHome, refresh } from '~/lib/home';
 import { addTuya, blink, discover, nameHome, pairHue, scan } from '~/lib/manage';
@@ -42,9 +42,9 @@ function Checks({ hue = false }: { hue?: boolean }) {
   return (
     <div className="mt-5"><h2 className="mb-2">Things to check</h2><Points>{[
       hue ? 'The Hue Bridge has power, and its cable goes to your router.' : 'The light is switched on at the wall. It needs power to answer.',
-      `This computer is on the same Wi-Fi as ${hue ? 'the Hue Bridge' : 'the light'}${info.wifi ? `. Now it is on ${info.wifi}` : ''}. Switch off a VPN if you use one.`,
+      `${isPhone ? 'This phone' : 'This computer'} is on the same Wi-Fi as ${hue ? 'the Hue Bridge' : 'the light'}${info.wifi ? `. Now it is on ${info.wifi}` : ''}. Switch off a VPN if you use one.`,
       ...(hue ? [] : ['The light joined the 2.4 GHz network. These bulbs can’t use 5 GHz.']),
-      'It isn’t a guest network, and “client isolation” is off in the router. Both keep devices from seeing each other.', 'Windows may be blocking Bulbhouse. Search the Start menu for “Allow an app through Windows Firewall” and tick it for private networks.',
+      'It isn’t a guest network, and “client isolation” is off in the router. Both keep devices from seeing each other.', ...(isPhone ? [] : ['Windows may be blocking Bulbhouse. Search the Start menu for “Allow an app through Windows Firewall” and tick it for private networks.']),
     ]}</Points></div>
   );
 }
@@ -53,7 +53,7 @@ function Wiz({ onAdded, autoLook }: Props & { autoLook?: () => boolean }) {
   const look = async () => { setState('busy'); const fresh = await searchForNew(); if (fresh?.length) onAdded({ title: found(fresh.length), lights: fresh }); else setState(fresh ? 'none' : 'idle'); };
   // straight after "Connect" nobody should have to press another button first — only once
   const begin = useEffectEvent(() => { if (autoLook?.()) void look(); }); useEffect(() => { begin(); }, []);
-  return <><Steps>{['Add the bulb in the WiZ app first, if it is new. It needs that once, to join your Wi-Fi.', 'Switch it on at the wall.', 'Make sure this computer is on the same Wi-Fi.']}</Steps><div className="mt-5 flex flex-wrap items-center gap-4"><button type="button" className="fill solid" disabled={state === 'busy'} onClick={() => void look()}>{state === 'busy' ? 'Looking around your Wi-Fi…' : state === 'none' ? 'Look again' : 'Look for lights'}</button><p role="status" className="text-muted">{state === 'none' && `No new WiZ lights answered.${had ? ` ${had === 1 ? 'The one you have did' : `${had} you already have did`}, so the search works.` : ''}`}</p></div><Unfold open={state === 'none'}><Checks /></Unfold></>;
+  return <><Steps>{['Add the bulb in the WiZ app first, if it is new. It needs that once, to join your Wi-Fi.', 'Switch it on at the wall.', `Make sure ${thisDevice} is on the same Wi-Fi.`]}</Steps><div className="mt-5 flex flex-wrap items-center gap-4"><button type="button" className="fill solid" disabled={state === 'busy'} onClick={() => void look()}>{state === 'busy' ? 'Looking around your Wi-Fi…' : state === 'none' ? 'Look again' : 'Look for lights'}</button><p role="status" className="text-muted">{state === 'none' && `No new WiZ lights answered.${had ? ` ${had === 1 ? 'The one you have did' : `${had} you already have did`}, so the search works.` : ''}`}</p></div><Unfold open={state === 'none'}><Checks /></Unfold></>;
 }
 type HueFound = Extract<Found, { driver: 'hue' }>;
 const HUE_WAIT_S = 90;
@@ -132,7 +132,7 @@ function Tuya({ onAdded, light }: Props) {
   return (
     <>{stuck.length > 0 && <ul className="mb-6 flex flex-col gap-2">{stuck.map(row)}</ul>}
       <Steps>{['Add the light in its own app first, Smart Life or Wipro Next for example.', <>Tuya locks each light with a key. To get yours, make a free account at <a className="underline decoration-mark underline-offset-4" href="https://iot.tuya.com" target="_blank" rel="noreferrer">iot.tuya.com</a> and create a Cloud project. Under Devices, choose Link App Account and scan the QR code with the light’s own app.</>, 'In the API Explorer there, open Device Management, then Query Device Details, and copy both the id (Device ID) and local_key.']}</Steps>
-      <p className="mt-3 text-sm text-muted">The key stays on this computer. It is only used to talk to the light.</p>
+      <p className="mt-3 text-sm text-muted">The key stays on {thisDevice}. It is only used to talk to the light.</p>
       <div className="mt-5 flex flex-wrap gap-2"><button type="button" className="fill solid" disabled={busy} onClick={() => void look()}>{busy ? 'Listening for a few seconds…' : heard ? 'Look again' : 'Find Tuya lights'}</button><button type="button" className="fill" aria-expanded={open === 'hand'} onClick={() => setOpen(open === 'hand' ? null : 'hand')}>Type it in myself</button></div>
       <Unfold open={open === 'hand'}><TuyaForm light={{ id: '', ip: '', version: '3.3', saved: false }} onDone={done} /></Unfold>
       {others.length > 0 && <ul className="mt-5 flex flex-col gap-2">{others.map((h) => row({ ...h, saved: false }))}</ul>}

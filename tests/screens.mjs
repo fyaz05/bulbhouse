@@ -366,6 +366,29 @@ const tests = {
   },
 
   /** Homes of every size. */
+  /** The same screens in the Android app. Kotlin's part (the screen's edges, the bars, leaving) is written here. */
+  async android() {
+    const ANDROID = { ...PHONE, userAgent: 'Mozilla/5.0 (Linux; Android 16; Pixel 9; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/145.0.0.0 Mobile Safari/537.36' }, context = await browser.newContext(ANDROID), page = await context.newPage(), errors = [];
+    page.setDefaultTimeout(5000); page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    const devices = [{ key: 'wiz:a', name: 'Lamp', room: 'Hall', driver: 'wiz', kind: 'bulb', online: true, dimmable: true, tunableWhite: true, color: true, summary: { on: true, brightness: 50, mode: 'white', temp: 2700 } }];
+    await inApp(page, still({ ping: { ...INFO, dataFile: '/data/user/0/org.bulbhouse.app/bulbs.json' }, devices, automation: { favourites: [], scenes: [], timers: [], place: null, daylight: baseDay, holiday: { on: false, from: '18:30', to: '23:00' } } }));
+    await page.addInitScript(() => {
+      window.__phone = []; window.BulbhousePhone = { edges: () => '40,0,24,0,0', bars: (light) => window.__phone.push(light ? 'light' : 'dark'), leave: () => window.__phone.push('left') };
+      const { invoke } = window.__TAURI_INTERNALS__; window.__TAURI_INTERNALS__.invoke = async (name, data) => { if (name === 'plugin:app|register_listener') { window.__back = data.handler; return null; } return invoke(name, data); };
+    });
+    await page.goto(URL); await page.locator('.window').waitFor();
+    const told = () => page.evaluate(() => window.__phone.join()), has = (text) => page.locator('main').innerText().then((x) => x.includes(text)), go = (name) => page.getByRole('link', { name }).filter({ visible: true }).tap().then(() => page.waitForSelector(`h1:has-text("${name}")`));
+    const back = () => page.evaluate(() => { const c = window.__back; (c.onmessage ?? c)({ canGoBack: history.length > 1 }); });
+    const at = await page.evaluate(() => ({ bar: document.querySelectorAll('.title-bar').length, top: document.querySelector('#page').getBoundingClientRect().top, foot: parseFloat(getComputedStyle(document.querySelector('nav[aria-label="Main, bottom"]')).paddingBottom) }));
+    ok('android: no title bar, and clear of the phone’s own bars', at.bar === 0 && at.top === 40 && at.foot === 24, at); ok('android: the phone’s bars match the dark page', (await told()) === 'dark', await told()); await shot(page, 'android');
+    await page.evaluate(() => dispatchEvent(new CustomEvent('bulbhouse:edges', { detail: '40,0,0,0,300' }))); ok('android: with the keyboard open the menu makes room', !(await page.locator('footer').isVisible()) && (await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--foot'))) === '0px'); await page.evaluate(() => dispatchEvent(new CustomEvent('bulbhouse:edges', { detail: '40,0,24,0,0' })));
+    await go('Routines'); ok('android: says that routines need the app on the screen', await has('only while Bulbhouse is open on the screen'));
+    await go('Settings'); ok('android: speaks of this phone, not of a computer', await has('runs on this phone') && !/computer|minimise|Keyboard shortcuts|Open folder|Copy path|\/data\/user/i.test(await page.locator('main').innerText())); await shot(page, 'android-settings');
+    await page.getByRole('button', { name: 'Start over' }).tap(); await page.getByRole('dialog').waitFor(); const where = page.url(); await back(); await page.getByRole('dialog').waitFor({ state: 'detached' }); ok('android: Back closes a dialog first', page.url() === where);
+    await back(); await page.waitForSelector('h1:has-text("Routines")'); await back(); await page.locator('.window').waitFor(); ok('android: then it goes back a page', !(await told()).includes('left')); await back(); ok('android: and from the lights it leaves the app', (await told()).endsWith('left'), await told());
+    ok('android: no errors', !errors.length, errors); await context.close();
+  },
+
   async homes() {
     const names = ['Living room', 'Bedroom', 'Kitchen', 'Bathroom', 'Hallway', 'Study', 'Guest room', 'Dining room', 'Garage', 'Balcony', 'Nursery', 'Attic', 'Cellar'];
     const light = (room, i, k) => ({ key: `wiz:${i}-${k}`, name: `${room} ${k + 1}`, room, driver: 'wiz', kind: 'bulb', online: true, color: true, tunableWhite: true, dimmable: true, effects: true, summary: { on: (i + k) % 3 !== 0, brightness: 30 + ((i * 17 + k * 23) % 70), mode: 'white', temp: 2200 + ((i * 700) % 4000) } });
